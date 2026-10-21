@@ -9,7 +9,7 @@
 # for SBOMs: sbom-declare.py reads that declaration.
 FROM contribute.void42.internal/fontem/virtuoso-opensource-7:7.2.16-r3@sha256:6e93fc5364b16105cfba9d36c37c0bb8538011bdc376dcf6317e1b2b2781c308 AS virtuoso
 
-FROM python:3.14-slim@sha256:29e1fe7a54021a1d8990f59223f1246a4239b106895363680b23aa1265f73cb3
+FROM python:3.14-slim@sha256:00ebdcac87ebf7fd62576d8bbe8f8f1e94198befcc4e38c4db9671e61e0dfcfe
 
 COPY void42-ca.crt /usr/local/share/ca-certificates/void42-ca.crt
 # libedit2 is isql's line-editing library. Without it isql does not load
