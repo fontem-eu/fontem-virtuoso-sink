@@ -18,6 +18,7 @@ which the sink handles structurally rather than as triples.
 """
 from __future__ import annotations
 
+import re
 import uuid
 from dataclasses import dataclass
 from typing import Callable
@@ -785,11 +786,57 @@ def _render_contract_notice_grain(p: dict) -> list[Triple]:
     return out
 
 
+_ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# Register fields (UpsertContract.source, e.g. "base-pt": Portugal's BASE)
+# projected as literals: predicate local name, payload key, XSD datatype.
+_REGISTER_LITERALS: tuple[tuple[str, str, str | None], ...] = (
+    ("source", "source", None), ("sourceId", "source_id", None),
+    ("sourceProcedureId", "source_procedure_id", None),
+    ("signedDate", "signed_date", XSD_DATE), ("decisionDate", "decision_date", XSD_DATE),
+    ("publicationDate", "publication_date", XSD_DATE),
+    ("contractType", "contract_type", None), ("procedureType", "procedure_type", None),
+    ("cpv", "cpv", None), ("nuts", "nuts", None),
+)
+
+
+def _render_register_contract(p: dict) -> list[Triple]:
+    """A contract from a national register (``source`` set, e.g. "base-pt").
+
+    It has no TED notice: its subject is the contract itself,
+    .../Contract/<contract_key> ("base-pt:<idcontrato>"), which is also the
+    event's IRI, so the sink's wipe-and-replace covers exactly this
+    record. The winners come from parties[] (awardedTo), the buyer from
+    authority_id (awardedBy); value triples as for a TED contract."""
+    iri = f"http://data.fontem.eu/id/Contract/{p['contract_key']}"
+    out: list[Triple] = [Triple(iri, RDF_TYPE, _iri(f"{FONTEM}Contract"))]
+    if title := _lit(p.get("title"), lang=p.get("title_lang") or None):
+        out.append(Triple(iri, RDFS_LABEL, title, is_literal=True))
+    if aid := p.get("authority_id"):
+        out.append(Triple(iri, f"{FONTEM}awardedBy",
+                          _iri(f"http://data.fontem.eu/id/Authority/{aid}")))
+    for party in p.get("parties") or []:
+        if party.get("role") == "winner":
+            out.append(Triple(iri, f"{FONTEM}awardedTo", _iri(
+                f"http://data.fontem.eu/id/Company/{party['company_gmr_id']}")))
+    for pred, key, xsd in _REGISTER_LITERALS:
+        raw = str(p.get(key) or "").strip()
+        if xsd and not _ISO_DATE.fullmatch(raw[:10]):
+            continue  # a malformed date is left out, never sent as xsd:date
+        lit = _lit(raw[:10], datatype=xsd) if xsd else _lit(raw)
+        if lit:
+            out.append(Triple(iri, f"{FONTEM}{pred}", lit, is_literal=True))
+    out.extend(_contract_value_triples(iri, p))
+    out.extend(_contract_integrity_triples(iri, p))
+    return out
+
+
 def render_upsert_contract(p: dict) -> list[Triple]:  # pylint: disable=too-many-locals
     # The contract has ~15 schema-defined optional fields (value,
     # currency, dates, authority/company IRIs, CPV, NUTS, lot info)
     # that map 1:1 to local vars used to conditionally emit triples.
     # Splitting just shuffles the same locals across helpers.
+    if p.get("source") not in (None, "ted"):
+        return _render_register_contract(p)
     if is_rollup_only(p):
         # Value-collapse partial. Rendered, not dropped: current_value and
         # is_current are what let a reader sum a modified contract once
