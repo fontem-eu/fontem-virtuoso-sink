@@ -799,6 +799,20 @@ _REGISTER_LITERALS: tuple[tuple[str, str, str | None], ...] = (
 )
 
 
+def _register_literal_triples(iri: str, p: dict) -> list[Triple]:
+    """The register fields as literals; a malformed date is left out,
+    never sent as xsd:date."""
+    out: list[Triple] = []
+    for pred, key, xsd in _REGISTER_LITERALS:
+        raw = str(p.get(key) or "").strip()
+        if xsd and not _ISO_DATE.fullmatch(raw[:10]):
+            continue
+        lit = _lit(raw[:10], datatype=xsd) if xsd else _lit(raw)
+        if lit:
+            out.append(Triple(iri, f"{FONTEM}{pred}", lit, is_literal=True))
+    return out
+
+
 def _render_register_contract(p: dict) -> list[Triple]:
     """A contract from a national register (``source`` set, e.g. "base-pt").
 
@@ -818,13 +832,7 @@ def _render_register_contract(p: dict) -> list[Triple]:
         if party.get("role") == "winner":
             out.append(Triple(iri, f"{FONTEM}awardedTo", _iri(
                 f"http://data.fontem.eu/id/Company/{party['company_gmr_id']}")))
-    for pred, key, xsd in _REGISTER_LITERALS:
-        raw = str(p.get(key) or "").strip()
-        if xsd and not _ISO_DATE.fullmatch(raw[:10]):
-            continue  # a malformed date is left out, never sent as xsd:date
-        lit = _lit(raw[:10], datatype=xsd) if xsd else _lit(raw)
-        if lit:
-            out.append(Triple(iri, f"{FONTEM}{pred}", lit, is_literal=True))
+    out.extend(_register_literal_triples(iri, p))
     out.extend(_contract_value_triples(iri, p))
     out.extend(_contract_integrity_triples(iri, p))
     return out
