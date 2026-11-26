@@ -324,6 +324,20 @@ def render_upsert_taxonomy_code(p: dict) -> list[Triple]:
     return out
 
 
+_CONTRACT_ENTITY = "http://data.fontem.eu/id/ContractEntity/"
+
+
+def _entity_iri(iri: str) -> str:
+    """``.../id/ContractEntity/<contract_key>`` is how a relationship event
+    tells the Neo4j sink to key a contract by contract_key; in this store
+    the contract entity's subject is ``.../id/Contract/<contract_key>``
+    (the register and contract-entity renderers above), so an edge must
+    land on that subject or it joins nothing."""
+    if iri.startswith(_CONTRACT_ENTITY):
+        return "http://data.fontem.eu/id/Contract/" + iri[len(_CONTRACT_ENTITY):]
+    return iri
+
+
 def render_upsert_relationship(p: dict) -> list[Triple]:
     """A typed edge between two existing IRIs. Predicate is either
     a full IRI or a fontem-shorthand resolved against the FONTEM
@@ -332,7 +346,7 @@ def render_upsert_relationship(p: dict) -> list[Triple]:
     if not pred.startswith("http"):
         pred = f"{FONTEM}{pred}"
     out: list[Triple] = [
-        Triple(p["src_iri"], pred, _iri(p["dst_iri"])),
+        Triple(_entity_iri(p["src_iri"]), pred, _iri(_entity_iri(p["dst_iri"]))),
     ]
     # valid_from / valid_to are surfaced as reified edge metadata
     # via fontem:hasRelationshipMeta — kept off the bare triple so
