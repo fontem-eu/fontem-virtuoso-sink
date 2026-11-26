@@ -135,6 +135,20 @@ def test_relationship_predicate_resolves_to_fontem() -> None:
     assert triples[0].p == "http://data.fontem.eu/ontology#parentOf"
 
 
+def test_a_contract_entity_edge_lands_on_the_contract_subject() -> None:
+    # The cover matcher's BASE -> TED edge: ContractEntity routes the Neo4j
+    # sink to contract_key; here both ends are the Contract/<key> subjects.
+    triples = render_upsert_relationship({
+        "src_iri": "http://data.fontem.eu/id/ContractEntity/base-pt:11486932",
+        "dst_iri": "http://data.fontem.eu/id/ContractEntity/123456-2025",
+        "predicate": "http://data.fontem.eu/ontology#coveredBy",
+    })
+    assert [(t.s, t.p, t.o) for t in triples] == [(
+        "http://data.fontem.eu/id/Contract/base-pt:11486932",
+        "http://data.fontem.eu/ontology#coveredBy",
+        "<http://data.fontem.eu/id/Contract/123456-2025>")]
+
+
 def test_disclosure_links_to_filer_company() -> None:
     triples = render_upsert_disclosure({
         "system": "cdp",
